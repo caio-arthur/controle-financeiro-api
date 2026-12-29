@@ -3,6 +3,8 @@ using API.Extensions;
 using API.Middlewares;
 using API.Workers.Outbox;
 using Application;
+using Application.Common.Models;
+using Microsoft.AspNetCore.Mvc;
 using Domain.Entities;
 using Infrastructure;
 using Infrastructure.Persistence.Outbox;
@@ -35,6 +37,16 @@ namespace API
                 var conversores = options.JsonSerializerOptions.Converters;
                 conversores.Add(new System.Text.Json.Serialization.JsonStringEnumConverter<Natureza>());
                 conversores.Add(new System.Text.Json.Serialization.JsonStringEnumConverter<OrigemLancamento>());
+            }).ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = contexto =>
+                {
+                    var campos = contexto.ModelState.Where(item => item.Value.Errors.Count > 0)
+                        .Select(item => string.IsNullOrWhiteSpace(item.Key) ? "corpo" : item.Key);
+                    var erro = new Erro(400, "Validacao",
+                        $"Verifique os campos informados: {string.Join(", ", campos)}.");
+                    return new BadRequestObjectResult(Resposta.Failure(erro));
+                };
             });
             services.AddAuthentication("Bearer").AddBearerToken("Bearer");
             services.AddAuthorization();

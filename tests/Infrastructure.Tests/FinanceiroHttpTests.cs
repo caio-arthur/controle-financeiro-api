@@ -63,7 +63,18 @@ public sealed class FinanceiroHttpTests : IDisposable
     private static async Task<JsonElement> Criado(HttpResponseMessage resposta)
     {
         Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
-        return await resposta.Content.ReadFromJsonAsync<JsonElement>();
+        var dados = await Dados(resposta);
+        Assert.EndsWith(dados.GetProperty("id").GetString(), resposta.Headers.Location?.ToString());
+        return dados;
+    }
+
+    private static async Task<JsonElement> Dados(HttpResponseMessage resposta)
+    {
+        resposta.EnsureSuccessStatusCode();
+        var corpo = await resposta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(corpo.GetProperty("sucesso").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, corpo.GetProperty("erro").ValueKind);
+        return corpo.GetProperty("dados");
     }
 
     [Fact]
@@ -99,11 +110,11 @@ public sealed class FinanceiroHttpTests : IDisposable
         db.Lancamentos.Add(item);
         await db.SaveChangesAsync();
 
-        var categorias = await cliente.GetFromJsonAsync<JsonElement>("categorias");
+        var categorias = await Dados(await cliente.GetAsync("categorias"));
         Assert.Equal(0, categorias.GetArrayLength());
-        var metas = await cliente.GetFromJsonAsync<JsonElement>("metas");
+        var metas = await Dados(await cliente.GetAsync("metas"));
         Assert.Equal(0, metas.GetProperty("categorias").GetArrayLength());
-        var lista = await cliente.GetFromJsonAsync<JsonElement>("lancamentos");
+        var lista = await Dados(await cliente.GetAsync("lancamentos"));
         Assert.Equal(0, lista.GetProperty("total").GetInt32());
         var meta = await cliente.PutAsJsonAsync($"metas/{categoria.Id}", new { versao = 1, mensalCentavos = 100 });
         Assert.Equal(HttpStatusCode.NotFound, meta.StatusCode);
@@ -120,8 +131,11 @@ public sealed class FinanceiroHttpTests : IDisposable
         var id = categoria.GetProperty("id").GetGuid();
         var semValor = await cliente.PutAsJsonAsync($"metas/{id}", new { versao = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, semValor.StatusCode);
+        var falha = await semValor.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(falha.GetProperty("sucesso").GetBoolean());
+        Assert.Equal(400, falha.GetProperty("erro").GetProperty("codigo").GetInt32());
         var arquivar = await cliente.PatchAsJsonAsync($"categorias/{id}", new { versao = 1, arquivada = true });
-        arquivar.EnsureSuccessStatusCode();
+        Assert.True((await Dados(arquivar)).GetProperty("arquivada").GetBoolean());
         var compra = new { categoriaId = id, natureza = "Despesa", data = "2027-03-01", valorCentavos = 100 };
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(cliente, "lancamentos", compra)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await cliente.GetAsync("lancamentos?inicio=2027-02-01&fim=2027-01-01")).StatusCode);
@@ -139,7 +153,7 @@ public sealed class FinanceiroHttpTests : IDisposable
         var conflito = await cliente.PatchAsJsonAsync($"categorias/{id}", new { versao = 1, nome = "Viagem" });
         Assert.Equal(HttpStatusCode.Conflict, conflito.StatusCode);
         Assert.Contains("ConflitoVersao", await conflito.Content.ReadAsStringAsync());
-        var metas = await cliente.GetFromJsonAsync<JsonElement>("metas");
+        var metas = await Dados(await cliente.GetAsync("metas"));
         Assert.Equal(120000, metas.GetProperty("categorias")[0].GetProperty("anualCentavos").GetInt64());
         var limpar = new { versao = 2, mensalCentavos = (long?)null };
         (await cliente.PutAsJsonAsync($"metas/{id}", limpar)).EnsureSuccessStatusCode();
@@ -162,12 +176,12 @@ public sealed class FinanceiroHttpTests : IDisposable
         (await cliente.PatchAsJsonAsync(rota, edicao)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await cliente.PatchAsJsonAsync(rota, edicao)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await cliente.DeleteAsync(rota + "?versao=1")).StatusCode);
-        var lista = await cliente.GetFromJsonAsync<JsonElement>("lancamentos?busca=Cinema&inicio=2027-02-01&fim=2027-02-01");
+        var lista = await Dados(await cliente.GetAsync("lancamentos?busca=Cinema&inicio=2027-02-01&fim=2027-02-01"));
         Assert.Equal(1, lista.GetProperty("total").GetInt32());
-        var metas = await cliente.GetFromJsonAsync<JsonElement>("metas");
+        var metas = await Dados(await cliente.GetAsync("metas"));
         Assert.Equal(600, metas.GetProperty("categorias")[0].GetProperty("mediaMensalCentavos").GetInt64());
         Assert.Equal(HttpStatusCode.NoContent, (await cliente.DeleteAsync(rota + "?versao=2")).StatusCode);
-        var final = await cliente.GetFromJsonAsync<JsonElement>("lancamentos");
+        var final = await Dados(await cliente.GetAsync("lancamentos"));
         Assert.Equal(0, final.GetProperty("total").GetInt32());
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Application.Common.Models;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -18,7 +19,7 @@ public sealed class SessaoController(IConfiguration config) : ControllerBase
         if (!Guid.TryParse(config["Titular:Id"], out var id) || id == Guid.Empty ||
             string.IsNullOrWhiteSpace(chave) || chave.Length < 32 || string.IsNullOrEmpty(dados.Chave) ||
             !CryptographicOperations.FixedTimeEquals(Hash(chave), Hash(dados.Chave)))
-            return Unauthorized();
+            return Unauthorized(Resposta.Failure(Erro.Unauthorized));
 
         var identidade = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, id.ToString())], "Bearer");
         return SignIn(new ClaimsPrincipal(identidade), "Bearer");

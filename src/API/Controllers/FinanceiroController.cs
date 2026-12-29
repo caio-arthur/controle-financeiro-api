@@ -1,3 +1,4 @@
+using Application.Common.Models;
 using Application.Financeiro;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,50 +7,52 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace API.Controllers;
 
 [Authorize]
-[ApiController]
 [EnableRateLimiting("PoliticaPadrao")]
-[Route("api/v1")]
-public sealed class FinanceiroController(Financas financas) : ControllerBase
+public sealed class FinanceiroController(Financas financas) : ApiControllerBase
 {
-    [HttpGet("categorias")]
-    public Task<List<CategoriaDto>> Categorias(CancellationToken ct) => financas.ListarCategorias(ct);
+    [HttpGet("~/api/v1/categorias")]
+    public async Task<ActionResult<Resposta<List<CategoriaDto>>>> Categorias(CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.ListarCategorias(ct)));
 
-    [HttpPost("categorias")]
+    [HttpPost("~/api/v1/categorias")]
+    [ProducesResponseType<Resposta<CategoriaDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CriarCategoria(NovaCategoria dados,
         [FromHeader(Name = "Idempotency-Key")] string chave, CancellationToken ct)
     {
         var categoria = await financas.CriarCategoria(dados, chave, ct);
-        return Created($"/api/v1/categorias/{categoria.Id}", categoria);
+        return HandleCreated($"/api/v1/categorias/{categoria.Id}", categoria);
     }
 
-    [HttpPatch("categorias/{id:guid}")]
-    public Task<CategoriaDto> EditarCategoria(Guid id, AlterarCategoria dados, CancellationToken ct) =>
-        financas.AlterarCategoria(id, dados, ct);
+    [HttpPatch("~/api/v1/categorias/{id:guid}")]
+    public async Task<ActionResult<Resposta<CategoriaDto>>> EditarCategoria(Guid id, AlterarCategoria dados, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.AlterarCategoria(id, dados, ct)));
 
-    [HttpGet("metas")]
-    public Task<ResumoMetas> Metas(CancellationToken ct) => financas.ListarMetas(ct);
+    [HttpGet("~/api/v1/metas")]
+    public async Task<ActionResult<Resposta<ResumoMetas>>> Metas(CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.ListarMetas(ct)));
 
-    [HttpPut("metas/{categoriaId:guid}")]
-    public Task<CategoriaDto> Meta(Guid categoriaId, DefinirMeta dados, CancellationToken ct) =>
-        financas.DefinirMeta(categoriaId, dados, ct);
+    [HttpPut("~/api/v1/metas/{categoriaId:guid}")]
+    public async Task<ActionResult<Resposta<CategoriaDto>>> Meta(Guid categoriaId, DefinirMeta dados, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.DefinirMeta(categoriaId, dados, ct)));
 
-    [HttpGet("lancamentos")]
-    public Task<PaginaLancamentos> Lancamentos([FromQuery] FiltroLancamentos filtro, CancellationToken ct) =>
-        financas.ListarLancamentos(filtro, ct);
+    [HttpGet("~/api/v1/lancamentos")]
+    public async Task<ActionResult<Resposta<PaginaLancamentos>>> Lancamentos([FromQuery] FiltroLancamentos filtro, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.ListarLancamentos(filtro, ct)));
 
-    [HttpPost("lancamentos")]
+    [HttpPost("~/api/v1/lancamentos")]
+    [ProducesResponseType<Resposta<LancamentoDto>>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CriarLancamento(NovoLancamento dados,
         [FromHeader(Name = "Idempotency-Key")] string chave, CancellationToken ct)
     {
         var item = await financas.CriarLancamento(dados, chave, ct);
-        return Created($"/api/v1/lancamentos/{item.Id}", item);
+        return HandleCreated($"/api/v1/lancamentos/{item.Id}", item);
     }
 
-    [HttpPatch("lancamentos/{id:guid}")]
-    public Task<LancamentoDto> EditarLancamento(Guid id, AlterarLancamento dados, CancellationToken ct) =>
-        financas.EditarLancamento(id, dados, ct);
+    [HttpPatch("~/api/v1/lancamentos/{id:guid}")]
+    public async Task<ActionResult<Resposta<LancamentoDto>>> EditarLancamento(Guid id, AlterarLancamento dados, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.EditarLancamento(id, dados, ct)));
 
-    [HttpDelete("lancamentos/{id:guid}")]
+    [HttpDelete("~/api/v1/lancamentos/{id:guid}")]
     public async Task<IActionResult> Cancelar(Guid id, [FromQuery] long versao, CancellationToken ct)
     {
         await financas.Cancelar(id, versao, ct);

@@ -47,6 +47,14 @@ dotnet ef migrations has-pending-model-changes -p src/Infrastructure -s src/API
 
 ## API financeira v1
 
+As consultas e gravações financeiras com corpo retornam `{"sucesso":true,"erro":null,"dados":...}`. Leia a lista, o registro ou o resumo em `dados`. Criações retornam 201 com Location. Cancelamentos retornam 204 sem corpo. Exemplo de falha com status 409:
+
+```json
+{"sucesso":false,"erro":{"codigo":409,"nome":"CategoriaDuplicada","mensagem":"Já existe uma categoria com esse nome para a natureza informada."}}
+```
+
+Verifique o status HTTP antes de ler o JSON. Uma solicitação sem sessão pode receber 401 sem corpo. O login bem-sucedido devolve o token diretamente em `accessToken`.
+
 A API usa um titular por instalação. No ambiente Development, configure os segredos uma única vez na pasta api (PowerShell). Guarde o ID estável para continuar acessando os mesmos dados.
 
 ```powershell

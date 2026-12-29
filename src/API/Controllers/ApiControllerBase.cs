@@ -22,15 +22,9 @@ namespace API.Controllers
             return StatusCode(statusCode, result);
         }
 
-        protected ActionResult HandleResult<T>(Resposta<T> result)
-        {
-            if (result.Sucesso)
-            {
-                return Ok(result);
-            }
+        protected ActionResult HandleResult<T>(Resposta<T> result) => HandleResult((Resposta)result);
 
-            var statusCode = result.Erro?.Codigo ?? 500;
-            return StatusCode(statusCode, result);
-        }
+        protected ActionResult HandleCreated<T>(string location, T dados) =>
+            Created(location, Resposta.Success(dados));
     }
 }

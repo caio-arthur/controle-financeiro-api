@@ -78,6 +78,53 @@ public sealed class FinanceiroHttpTests : IDisposable
     }
 
     [Fact]
+    public async Task RelatoriosComparamIntervalosMetasECancelamentos()
+    {
+        using var cliente = await Entrar();
+        async Task<Guid> Categoria(string natureza) =>
+            (await Criado(await Post(cliente, "categorias", new { natureza, nome = natureza }))).GetProperty("id").GetGuid();
+        var renda = await Categoria("Renda");
+        var despesa = await Categoria("Despesa");
+        async Task<JsonElement> Registrar(Guid categoriaId, string natureza, string data, int valorCentavos) =>
+            await Criado(await Post(cliente, "lancamentos", new { categoriaId, natureza, data, valorCentavos }));
+        await Registrar(renda, "Renda", "2027-01-31", 100000);
+        await Registrar(renda, "Renda", "2027-02-01", 100000);
+        await Registrar(despesa, "Despesa", "2027-01-31", 50000);
+        var item = await Registrar(despesa, "Despesa", "2027-02-01", 60000);
+        var comparacao = await Dados(await cliente.GetAsync("relatorios/historico"));
+        var gastos = comparacao.GetProperty("totais").GetProperty("despesas");
+        Assert.Equal(10000, gastos.GetProperty("diferenca").GetDecimal());
+        Assert.Equal(.2m, gastos.GetProperty("variacaoRelativa").GetDecimal());
+        const string intervalo = "inicio=2027-01-31&fim=2027-02-01";
+        var painel = await Dados(await cliente.GetAsync($"relatorios/resumo?{intervalo}&categoriaDespesaId={despesa}"));
+        var resumo = painel.GetProperty("resumo");
+        Assert.Equal(90000, resumo.GetProperty("total").GetProperty("economia").GetDecimal());
+        Assert.Equal(.45m, resumo.GetProperty("total").GetProperty("taxaEconomia").GetDecimal());
+        Assert.Equal(45000, resumo.GetProperty("economiaMedia").GetDecimal());
+        Assert.Equal(.6m, painel.GetProperty("detalhe").GetProperty("evolucao")[1].GetProperty("percentualRenda").GetDecimal());
+        (await cliente.PutAsJsonAsync($"metas/{despesa}", new { versao = 1, mensalCentavos = 50000 })).EnsureSuccessStatusCode();
+        var metas = await Dados(await cliente.GetAsync($"relatorios/metas?{intervalo}"));
+        Assert.Equal(100000, metas.GetProperty("planejado").GetProperty("despesas").GetDecimal());
+        Assert.True(metas.GetProperty("planejado").GetProperty("parcial").GetBoolean());
+        var id = item.GetProperty("id").GetGuid();
+        (await cliente.DeleteAsync($"lancamentos/{id}?versao=1")).EnsureSuccessStatusCode();
+        var livre = await Dados(await cliente.GetAsync("relatorios/historico?inicio1=2027-02-01&fim1=2027-03-31&inicio2=2027-01-01&fim2=2027-01-31"));
+        Assert.Equal(0, livre.GetProperty("serieMensal")[1].GetProperty("total").GetProperty("renda").GetDecimal());
+        Assert.Equal(-50000, livre.GetProperty("totais").GetProperty("despesas").GetProperty("diferenca").GetDecimal());
+    }
+
+    [Fact]
+    public async Task RelatoriosSemDadosDistinguemBaseIndisponivelEDatasInvalidas()
+    {
+        using var cliente = await Entrar();
+        var historico = await Dados(await cliente.GetAsync("relatorios/historico?periodo=3meses"));
+        Assert.Equal(JsonValueKind.Null, historico.GetProperty("base").ValueKind);
+        Assert.Equal(JsonValueKind.Null, historico.GetProperty("totais").GetProperty("renda").GetProperty("diferenca").ValueKind);
+        Assert.Equal(HttpStatusCode.BadRequest, (await cliente.GetAsync("relatorios/resumo?inicio=2026-12-31&fim=2027-01-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await cliente.GetAsync("relatorios/historico?inicio1=2027-01-01")).StatusCode);
+    }
+
+    [Fact]
     public async Task RepeticaoDePostEDuplicidadeDeNomeTemTratamentosDistintos()
     {
         using var cliente = await Entrar();

@@ -78,5 +78,12 @@ Envie POST /api/v1/sessao com JSON contendo o campo chave. Use o accessToken ret
 | GET /lancamentos | Filtros inicio, fim, categoriaId, natureza (Renda ou Despesa), busca em contraparte e observação, pagina (1 por padrão) e tamanho (50 por padrão, máximo 200). |
 | PATCH /lancamentos/{id} | {"versao":1,"valorCentavos":1200}. Campos de texto aceitam null para limpar. |
 | DELETE /lancamentos/{id}?versao=2 | Cancela o lançamento e o exclui das consultas de realizados. |
+| GET /relatorios/resumo?inicio=2027-01-01&fim=2027-02-28 | Painel mensal. O parâmetro categoriaDespesaId limita apenas o detalhe da despesa. |
+| GET /relatorios/metas?inicio=2027-01-01&fim=2027-02-28 | Compara o realizado com as metas atuais multiplicadas pelos meses civis do intervalo. |
+| GET /relatorios/historico?inicio1=2027-02-01&fim1=2027-02-28&inicio2=2027-01-01&fim2=2027-01-31 | Compara o primeiro intervalo com o segundo. |
+
+Para seleção automática, omita as datas e use `periodo=ultimoMes` (padrão), `3meses`, `6meses`, `12meses` ou `ano` (acumulado). Resumo e metas também aceitam `historico`. A comparação histórica mensal aceita `compararCom=mesAnterior` (padrão) ou `anoAnterior`. Os demais períodos usam o ano anterior.
+
+Em `dados`, consulte `resumo`, `base` histórica ou `planejado`, `totais`, `medias`, `categorias` e `serieMensal`. Valores monetários usam centavos, com médias decimais para arredondamento na exibição. Taxas e variações são frações e os campos com sufixo Pp usam pontos percentuais. Valores indisponíveis retornam null. Para abrir os movimentos de uma linha, use GET /lancamentos com categoriaId, inicio e fim do período correspondente.
 
 Envie Idempotency-Key com até 128 caracteres nos POST de categorias e lançamentos. Reenvie a mesma chave e o mesmo corpo para recuperar a resposta original (201). Alterar o conteúdo com a mesma chave retorna 409. A versão recebida após cada gravação deve acompanhar a próxima alteração. Em caso de 409 por versão, consulte o registro atualizado antes de editar novamente.

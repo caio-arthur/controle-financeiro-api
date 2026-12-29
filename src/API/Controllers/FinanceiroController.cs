@@ -10,6 +10,19 @@ namespace API.Controllers;
 [EnableRateLimiting("PoliticaPadrao")]
 public sealed class FinanceiroController(Financas financas) : ApiControllerBase
 {
+    [HttpGet("~/api/v1/relatorios/resumo")]
+    public async Task<ActionResult<Resposta<Relatorio>>> Resumo([FromQuery] FiltroPeriodo filtro,
+        [FromQuery] Guid? categoriaDespesaId, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.Painel(filtro, categoriaDespesaId, ct)));
+
+    [HttpGet("~/api/v1/relatorios/historico")]
+    public async Task<ActionResult<Resposta<Relatorio>>> Historico([FromQuery] FiltroHistorico filtro, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.Historico(filtro, ct)));
+
+    [HttpGet("~/api/v1/relatorios/metas")]
+    public async Task<ActionResult<Resposta<Relatorio>>> Execucao([FromQuery] FiltroPeriodo filtro, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.Painel(filtro, null, ct)));
+
     [HttpGet("~/api/v1/categorias")]
     public async Task<ActionResult<Resposta<List<CategoriaDto>>>> Categorias(CancellationToken ct) =>
         HandleResult(Resposta.Success(await financas.ListarCategorias(ct)));

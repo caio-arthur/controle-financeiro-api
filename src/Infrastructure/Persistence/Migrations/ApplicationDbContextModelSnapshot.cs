@@ -57,6 +57,122 @@ namespace Infrastructure.Persistence.Migrations
                     b.ToTable("auditoria_registros");
                 });
 
+            modelBuilder.Entity("Domain.Entities.Categoria", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Arquivada")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AtualizadoPor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CriadoPor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Descricao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Natureza")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NomeNormalizado")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TitularId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TitularId", "Natureza", "NomeNormalizado")
+                        .IsUnique();
+
+                    b.ToTable("categorias", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MetaNaoNegativa", "MetaMensalCentavos >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Domain.Entities.Lancamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("AtualizadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AtualizadoPor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("CanceladoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CategoriaId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Contraparte")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CriadoPor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Data")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Natureza")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Observacao")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Origem")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("TitularId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ValorCentavos")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoriaId", "TitularId", "Natureza");
+
+                    b.HasIndex("TitularId", "Data", "Natureza", "CategoriaId");
+
+                    b.ToTable("lancamentos", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InicioControle", "Data >= '2027-01-01'");
+
+                            t.HasCheckConstraint("CK_ValorPositivo", "ValorCentavos > 0");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.PenalidadeUsuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -122,6 +238,38 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("outbox_mensagens");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Categoria", b =>
+                {
+                    b.OwnsOne("Domain.Entities.Meta", "Meta", b1 =>
+                        {
+                            b1.Property<Guid>("CategoriaId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<long>("MensalCentavos")
+                                .HasColumnType("INTEGER")
+                                .HasColumnName("MetaMensalCentavos");
+
+                            b1.HasKey("CategoriaId");
+
+                            b1.ToTable("categorias");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CategoriaId");
+                        });
+
+                    b.Navigation("Meta");
+                });
+
+            modelBuilder.Entity("Domain.Entities.Lancamento", b =>
+                {
+                    b.HasOne("Domain.Entities.Categoria", null)
+                        .WithMany()
+                        .HasForeignKey("CategoriaId", "TitularId", "Natureza")
+                        .HasPrincipalKey("Id", "TitularId", "Natureza")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

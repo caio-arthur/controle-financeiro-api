@@ -10,6 +10,7 @@ namespace Application
     {
         public static IServiceCollection AddApplication(this IServiceCollection services)
         {
+            services.AddScoped<Financeiro.Financas>();
             services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
             services.AddAutoMapper(_ => { }, Assembly.GetExecutingAssembly());
 

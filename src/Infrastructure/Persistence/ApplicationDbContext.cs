@@ -15,6 +15,7 @@ namespace Infrastructure.Persistence
         }
 
         public DbSet<Categoria> Categorias => Set<Categoria>();
+        public DbSet<Application.Financeiro.Criacao> Criacoes => Set<Application.Financeiro.Criacao>();
         public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
         public DbSet<AuditoriaRegistro> AuditoriaRegistros { get; set; }
         public DbSet<OutboxMensagens> OutboxMensagens { get; set; }
@@ -30,6 +31,8 @@ namespace Infrastructure.Persistence
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<Application.Financeiro.Criacao>().ToTable("criacoes")
+                .HasKey(c => new { c.TitularId, c.Recurso, c.Chave });
 
             modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
         }

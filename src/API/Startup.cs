@@ -1,10 +1,12 @@
-﻿using API.ExceptionHandlers;
+using API.ExceptionHandlers;
 using API.Extensions;
 using API.Middlewares;
 using API.Workers.Outbox;
 using Application;
+using Domain.Entities;
 using Infrastructure;
 using Infrastructure.Persistence.Outbox;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerUI;
 
 namespace API
@@ -28,10 +30,32 @@ namespace API
                 services.AddHostedService<ProcessadorOutboxBackgroundService>();
             }
 
-            services.AddControllers();
+            services.AddControllers().AddJsonOptions(options =>
+            {
+                var conversores = options.JsonSerializerOptions.Converters;
+                conversores.Add(new System.Text.Json.Serialization.JsonStringEnumConverter<Natureza>());
+                conversores.Add(new System.Text.Json.Serialization.JsonStringEnumConverter<OrigemLancamento>());
+            });
+            services.AddAuthentication("Bearer").AddBearerToken("Bearer");
+            services.AddAuthorization();
 
             services.AddOpenApi();
-            services.AddSwaggerGen();
+            services.AddSwaggerGen(options =>
+            {
+                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    Name = "Authorization",
+                    Description = "Insira o token Bearer (apenas o token, sem o prefixo 'Bearer ').",
+                    In = ParameterLocation.Header,
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer"
+                });
+
+                options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
+                {
+                    [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+                });
+            });
 
             services.AddExceptionHandler<GlobalExceptionHandler>();
             services.AddProblemDetails();

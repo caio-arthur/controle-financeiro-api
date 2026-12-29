@@ -17,6 +17,30 @@ namespace Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
+            modelBuilder.Entity("Application.Financeiro.Criacao", b =>
+                {
+                    b.Property<Guid>("TitularId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Recurso")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Chave")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Assinatura")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Resposta")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TitularId", "Recurso", "Chave");
+
+                    b.ToTable("criacoes", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.AuditoriaRegistro", b =>
                 {
                     b.Property<Guid>("Id")

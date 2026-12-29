@@ -44,3 +44,31 @@ Com Docker Compose, execute docker compose up --build. O volume sqlite_data pers
 dotnet ef migrations add NomeDaMudanca -p src/Infrastructure -s src/API -o Persistence/Migrations
 dotnet ef migrations has-pending-model-changes -p src/Infrastructure -s src/API
 ```
+
+## API financeira v1
+
+A API usa um titular por instalação. No ambiente Development, configure os segredos uma única vez na pasta api (PowerShell). Guarde o ID estável para continuar acessando os mesmos dados.
+
+```powershell
+$chaveTitular = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+dotnet user-secrets set "Titular:Id" ([guid]::NewGuid().ToString()) --project src/API
+dotnet user-secrets set "Titular:Chave" $chaveTitular --project src/API
+```
+
+Em produção configure Titular__Id e Titular__Chave no ambiente do servidor. Use HTTPS. A chave precisa ter pelo menos 32 caracteres. A sessão fica indisponível sem essa configuração.
+
+Envie POST /api/v1/sessao com JSON contendo o campo chave. Use o accessToken retornado no cabeçalho Authorization: Bearer <token>. Ao expirar, abra outra sessão. O titular vem da sessão.
+
+| Rota sob /api/v1 | Dados |
+|---|---|
+| GET /categorias | Inclui arquivadas e a versão atual. |
+| POST /categorias | {"natureza":"Despesa","nome":"Lazer","descricao":"Cinema"} |
+| PATCH /categorias/{id} | {"versao":1,"nome":"Lazer e entretenimento"} ou {"versao":1,"arquivada":true}. |
+| PUT /metas/{categoriaId} | {"versao":1,"mensalCentavos":20000}. Zero define uma meta e null remove a meta. Usar a versão da categoria. |
+| GET /metas | Histórico por categoria, médias, metas mensais e anuais, orçamento parcial e taxas em fração. |
+| POST /lancamentos | {"natureza":"Despesa","categoriaId":"<guid>","data":"2027-01-01","valorCentavos":1000,"contraparte":"Café","observacao":"Lanche"} |
+| GET /lancamentos | Filtros inicio, fim, categoriaId, natureza (Renda ou Despesa), busca em contraparte e observação, pagina (1 por padrão) e tamanho (50 por padrão, máximo 200). |
+| PATCH /lancamentos/{id} | {"versao":1,"valorCentavos":1200}. Campos de texto aceitam null para limpar. |
+| DELETE /lancamentos/{id}?versao=2 | Cancela o lançamento e o exclui das consultas de realizados. |
+
+Envie Idempotency-Key com até 128 caracteres nos POST de categorias e lançamentos. Reenvie a mesma chave e o mesmo corpo para recuperar a resposta original (201). Alterar o conteúdo com a mesma chave retorna 409. A versão recebida após cada gravação deve acompanhar a próxima alteração. Em caso de 409 por versão, consulte o registro atualizado antes de editar novamente.

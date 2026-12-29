@@ -9,6 +9,7 @@ namespace Application.Common.Interfaces
     public interface IApplicationDbContext
     {
         DbSet<Categoria> Categorias { get; }
+        DbSet<Application.Financeiro.Criacao> Criacoes { get; }
         DbSet<Lancamento> Lancamentos { get; }
         DbSet<AuditoriaRegistro> AuditoriaRegistros { get; set; }
         DbSet<PenalidadeUsuario> PenalidadeUsuarios { get; set; }

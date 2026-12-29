@@ -2,7 +2,7 @@
 
 namespace Infrastructure.Persistence.Outbox
 {
-    [Table("outbox_mensagens", Schema = "infra")]
+    [Table("outbox_mensagens")]
     public class OutboxMensagens
     {
         [Column("id")]

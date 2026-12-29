@@ -2,7 +2,7 @@
 
 namespace Domain.Entities
 {
-    [Table("penalidade_usuarios", Schema = "infra")]
+    [Table("penalidade_usuarios")]
     public class PenalidadeUsuario
     {
         [Column("id")]

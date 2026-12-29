@@ -23,22 +23,13 @@ namespace Infrastructure
 
             services.AddDbContext<ApplicationDbContext>((sp, options) =>
             {
-                var provider = configuration.GetValue<string>("Database:Provider");
                 var connectionString = configuration.GetConnectionString("DefaultConnection");
-
-                if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(connectionString))
                 {
-                    options.UseSqlite(connectionString, x => x.MigrationsHistoryTable(tableName: "migrations", schema: "infra"));
-                }
-                else if (string.Equals(provider, "Postgres", StringComparison.OrdinalIgnoreCase))
-                {
-                    options.UseNpgsql(connectionString, x => x.MigrationsHistoryTable(tableName: "migrations", schema: "infra"));
-                }
-                else
-                {
-                    throw new InvalidOperationException($"Provedor de banco de dados não suportado: {provider}");
+                    throw new InvalidOperationException("Configure ConnectionStrings:DefaultConnection para SQLite.");
                 }
 
+                options.UseSqlite(connectionString, sqlite => sqlite.MigrationsHistoryTable("migrations"));
                 options.AddInterceptors(sp.GetRequiredService<AtualizarEntidadesAuditaveisInterceptor>());
             });
 

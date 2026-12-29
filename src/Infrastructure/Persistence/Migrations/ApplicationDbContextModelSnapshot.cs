@@ -15,9 +15,7 @@ namespace Infrastructure.Persistence.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder
-                .HasDefaultSchema("dominio")
-                .HasAnnotation("ProductVersion", "9.0.23");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Domain.Entities.AuditoriaRegistro", b =>
                 {
@@ -47,16 +45,16 @@ namespace Infrastructure.Persistence.Migrations
                         .HasColumnName("usuario_id");
 
                     b.Property<string>("ValoresAntigos")
-                        .HasColumnType("jsonb")
+                        .HasColumnType("TEXT")
                         .HasColumnName("valores_antigos");
 
                     b.Property<string>("ValoresNovos")
-                        .HasColumnType("jsonb")
+                        .HasColumnType("TEXT")
                         .HasColumnName("valores_novos");
 
                     b.HasKey("Id");
 
-                    b.ToTable("auditoria_registros", "infra");
+                    b.ToTable("auditoria_registros");
                 });
 
             modelBuilder.Entity("Domain.Entities.PenalidadeUsuario", b =>
@@ -91,7 +89,7 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasIndex("Identificador")
                         .IsUnique();
 
-                    b.ToTable("penalidade_usuarios", "infra");
+                    b.ToTable("penalidade_usuarios");
                 });
 
             modelBuilder.Entity("Infrastructure.Persistence.Outbox.OutboxMensagens", b =>
@@ -123,7 +121,7 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("outbox_mensagens", "infra");
+                    b.ToTable("outbox_mensagens");
                 });
 #pragma warning restore 612, 618
         }

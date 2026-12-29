@@ -1,10 +1,10 @@
 ﻿## 🛠 Tech Stack
 
-O projeto utiliza **.NET 9**, seguindo os princípios da **Clean Architecture** e **CQRS**:
+O projeto utiliza **.NET 10 LTS**, seguindo os princípios da **Clean Architecture** e **CQRS**:
 
-- **Core:** .NET 9  
+- **Core:** .NET 10 LTS  
 - **Arquitetura:** Clean Architecture + CQRS  
-- **Banco de Dados:** SQLite (`api.db`) com Entity Framework Core 9  
+- **Banco de Dados:** SQLite (`sqlite.db`) com Entity Framework Core 10  
 - **Mensageria Interna:** MediatR (Mediator Pattern)  
 - **Consultas Dinâmicas:** Gridify  
 
@@ -25,23 +25,22 @@ A solução é modularizada para garantir separação de responsabilidades:
 
 ## 🚀 Como Executar
 
-1. Certifique-se de ter o **.NET SDK 9** instalado.  
-2. Clone o repositório.  
-3. Rode a aplicação:
+Execute na pasta api com o SDK .NET 10 e a ferramenta dotnet-ef 10.
+
 ```bash
-dotnet run --project src/API
+dotnet build API.sln
+dotnet run --project src/API --no-launch-profile --urls http://localhost:8080
 ```
-4. Acesse o Swagger em:
-https://localhost:8080/swagger 
 
----
+Swagger: http://localhost:8080/swagger
 
-## 📁 Migrações de Banco de Dados
+A API aplica as migrações ao iniciar. O arquivo local fica em src/API/sqlite.db. Para alterar o caminho, defina ConnectionStrings__DefaultConnection com Data Source apontando para um diretório existente com permissão de escrita e Foreign Keys=True.
 
-- Para aplicar migrações do Entity Framework Core, utilize o seguinte comando:
+Com Docker Compose, execute docker compose up --build. O volume sqlite_data persiste /data/sqlite.db entre recriações do contêiner.
 
-dotnet ef migrations add "Example" -p src/Infrastructure -s src/API -o Persistence/Migrations
+## Migrações
 
-- Para remover a última migração, utilize: 
-
-dotnet ef migrations remove -p src/Infrastructure -s src/API --force
+```bash
+dotnet ef migrations add NomeDaMudanca -p src/Infrastructure -s src/API -o Persistence/Migrations
+dotnet ef migrations has-pending-model-changes -p src/Infrastructure -s src/API
+```

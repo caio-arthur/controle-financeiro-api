@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Domain.Entities
 {
-    [Table("auditoria_registros", Schema = "infra")]
+    [Table("auditoria_registros")]
     public class AuditoriaRegistro
     {
         [Column("id")]

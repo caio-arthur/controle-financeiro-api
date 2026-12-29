@@ -10,13 +10,6 @@ namespace Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<AuditoriaRegistro> builder)
         {
             builder.HasKey(ra => ra.Id);
-
-            builder.Property(x => x.ValoresAntigos)
-                .HasColumnType("jsonb");
-            
-            builder.Property(x => x.ValoresNovos)
-                .HasColumnType("jsonb");
-
         }
     }
 }

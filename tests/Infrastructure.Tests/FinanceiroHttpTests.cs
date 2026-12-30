@@ -29,13 +29,241 @@ public sealed class FinanceiroHttpTests : IDisposable
             {
                 ["ConnectionStrings:DefaultConnection"] = $"Data Source={arquivo};Pooling=False;Foreign Keys=True",
                 ["Titular:Id"] = Guid.NewGuid().ToString(),
-                ["Titular:Chave"] = chave
+                ["Titular:Chave"] = chave,
+                ["WhatsApp:From"] = "5511",
+                ["WhatsApp:PhoneId"] = "123",
+                ["WhatsApp:AppSecret"] = "teste",
+                ["WhatsApp:Enabled"] = "false"
             }));
         });
         using var scope = fabrica.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.Equal(arquivo, db.Database.GetDbConnection().DataSource);
         db.Database.Migrate();
+    }
+
+    [Fact]
+    public async Task CanalRecuperaReservaSemDuplicarMovimento()
+    {
+        using var cliente = await Entrar();
+        await Criado(await Post(cliente, "categorias", new { natureza = "Despesa", nome = "Lazer e Entretenimento" }));
+        async Task<HttpStatusCode> Enviar(string id, string body, string from = "5511", string secret = "teste")
+        {
+            var mensagem = new { id, from, timestamp = "1800000000", type = "text", text = new { body } };
+            var value = new { metadata = new { phone_number_id = "123" }, messages = new[] { mensagem } };
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new { entry = new[] { new { changes = new[] { new { value } } } } });
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/webhooks/whatsapp") { Content = new ByteArrayContent(payload) };
+            var mac = System.Security.Cryptography.HMACSHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret), payload);
+            req.Headers.Add("X-Hub-Signature-256", "sha256=" + Convert.ToHexString(mac));
+            return (await cliente.SendAsync(req)).StatusCode;
+        }
+        const string compra = "gasto de R$ 10 com cerveja";
+        Assert.Equal(HttpStatusCode.Unauthorized, await Enviar("x", compra, secret: "outra"));
+        Assert.Equal(HttpStatusCode.OK, await Enviar("y", compra, "999"));
+        Assert.Equal(HttpStatusCode.OK, await Enviar("a", compra));
+        Assert.Equal(HttpStatusCode.OK, await Enviar("a", compra));
+        using var scope = fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var entrada = await db.Entradas.SingleAsync();
+        entrada.Estado = "Processando";
+        entrada.Proxima = 1;
+        await db.SaveChangesAsync();
+        var worker = fabrica.Services.GetRequiredService<CanalWorker>();
+        await worker.Ciclo(default);
+        await Enviar("a", compra);
+        await worker.Ciclo(default);
+        db.ChangeTracker.Clear();
+        Assert.Equal(1000, (await db.Lancamentos.SingleAsync()).ValorCentavos);
+        Assert.Equal("Registrei R$ 10,00 em Lazer e Entretenimento.", (await db.Respostas.SingleAsync()).Texto);
+        await Enviar("b", compra);
+        await worker.Ciclo(default);
+        Assert.Equal(2, await db.Lancamentos.CountAsync());
+        await Enviar("c", "Gastei com cerveja");
+        await worker.Ciclo(default);
+        Assert.Equal("Aguardando", (await db.Entradas.SingleAsync(i => i.Id == "c")).Estado);
+        await Enviar("d", "12,50");
+        await worker.Ciclo(default);
+        await Enviar("e", "sim");
+        await worker.Ciclo(default);
+        Assert.Equal(3250, await db.Lancamentos.SumAsync(l => l.ValorCentavos));
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync("whatsapp")).StatusCode);
+    }
+
+    private sealed class Provedor : HttpMessageHandler, IHttpClientFactory
+    {
+        public int Chamadas;
+        public HttpClient CreateClient(string name) => new(this, false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Chamadas++;
+            if (Chamadas == 1) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (Chamadas == 2) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { messages = new[] { new { id = "meta" } } })
+            });
+            throw new HttpRequestException();
+        }
+    }
+
+    [Fact]
+    public async Task OutboxRecuperaIndisponibilidadeEIsolaEnvioIncerto()
+    {
+        using var scope = fabrica.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Titular:Id"] = sp.GetRequiredService<IConfiguration>()["Titular:Id"],
+            ["WhatsApp:From"] = "5511", ["WhatsApp:PhoneId"] = "123",
+            ["WhatsApp:Version"] = "v1.0", ["WhatsApp:AccessToken"] = "fake"
+        }).Build();
+        using var fake = new Provedor();
+        using var worker = new CanalWorker(sp.GetRequiredService<IServiceScopeFactory>(), config, fake,
+            TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<CanalWorker>.Instance);
+        var db = sp.GetRequiredService<ApplicationDbContext>();
+        var agora = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        async Task Adicionar(string id, long limite)
+        {
+            db.Respostas.Add(new RespostaWa { Id = id, Titular = Guid.Parse(config["Titular:Id"]!), Para = "5511",
+                Texto = "teste", Limite = limite });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await worker.Ciclo(default);
+        }
+        await Adicionar("1", agora + 500);
+        var r = await db.Respostas.SingleAsync();
+        Assert.Equal("Pendente", r.Estado);
+        Assert.True(r.Proxima > agora);
+        r.Proxima = 0;
+        await db.SaveChangesAsync();
+        await worker.Ciclo(default);
+        await db.Entry(r).ReloadAsync();
+        Assert.Equal("meta", r.Provedor);
+        Assert.Equal(2, r.Tentativas);
+        await Adicionar("2", agora + 500);
+        await Adicionar("3", agora - 1);
+        Assert.Equal("Revisar", (await db.Respostas.SingleAsync(x => x.Id == "2")).Estado);
+        Assert.Equal("Somente web", (await db.Respostas.SingleAsync(x => x.Id == "3")).Estado);
+        Assert.Equal(3, fake.Chamadas);
+    }
+
+    private sealed class Modelo : HttpMessageHandler, IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(this, false);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var payload = await request.Content!.ReadAsStringAsync(ct);
+            Assert.DoesNotContain("5511", payload);
+            Assert.DoesNotContain("12345", payload);
+            if (payload.Contains("cinema")) return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { choices = new[] { new { message = new { content = "{\"indice\":0}" } } } })
+            };
+        }
+    }
+
+    [Fact]
+    public async Task IaExigeConfirmacaoEDeixaPendenciaSemCota()
+    {
+        using var cliente = await Entrar();
+        await Criado(await Post(cliente, "categorias", new { natureza = "Despesa", nome = "Lazer" }));
+        using var scope = fabrica.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var cfg = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Titular:Id"] = sp.GetRequiredService<IConfiguration>()["Titular:Id"],
+            ["WhatsApp:From"] = "5511", ["WhatsApp:AiKey"] = "fake"
+        }).Build();
+        using var modelo = new Modelo();
+        using var worker = new CanalWorker(sp.GetRequiredService<IServiceScopeFactory>(), cfg, modelo,
+            TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<CanalWorker>.Instance);
+        var db = sp.GetRequiredService<ApplicationDbContext>();
+        foreach (var texto in new[] { "gastei 12345 com teatro", "gastei 12345 com cinema" })
+        {
+            db.Entradas.Add(new Inbox { Id = texto, Titular = Guid.Parse(cfg["Titular:Id"]!), De = "5511",
+                Texto = texto, Envio = 1800000000 });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            await worker.Ciclo(default);
+        }
+        Assert.Equal(2, await db.Entradas.CountAsync(i => i.Estado == "Aguardando"));
+        Assert.Contains("Confirma", (await db.Respostas.SingleAsync(r => r.Id.Contains("teatro"))).Texto);
+        Assert.Contains("categoria", (await db.Respostas.SingleAsync(r => r.Id.Contains("cinema"))).Texto);
+        Assert.Empty(await db.Lancamentos.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("2025-06-18")]
+    [InlineData("2099-12-31")]
+    public async Task McpNegociaEDescobreFerramentas(string versao)
+    {
+        using var scope = fabrica.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var servidor = new ServidorMcp(db, new Inbox { Titular = Guid.NewGuid(), Id = "msg" });
+        Task<JsonElement> Pedir(string method, object parametros) =>
+            servidor.Atender(JsonSerializer.SerializeToElement(new { jsonrpc = "2.0", id = method, method, @params = parametros }), default);
+        async Task<int> Codigo(string method, object parametros) =>
+            (await Pedir(method, parametros)).GetProperty("error").GetProperty("code").GetInt32();
+
+        Assert.Equal(-32002, await Codigo("tools/list", new {}));
+        Assert.Equal(-32602, await Codigo("initialize", new {}));
+        var info = new { protocolVersion = versao, capabilities = new {}, clientInfo = new { name = "teste", version = "1" } };
+        var resposta = await Pedir("initialize", info);
+        Assert.Equal("initialize", resposta.GetProperty("id").GetString());
+        var inicio = resposta.GetProperty("result");
+        Assert.Equal("2025-06-18", inicio.GetProperty("protocolVersion").GetString());
+        Assert.False(inicio.GetProperty("capabilities").GetProperty("tools").GetProperty("listChanged").GetBoolean());
+        Assert.Equal(-32002, await Codigo("tools/call", new { name = "listar_categorias" }));
+        var aviso = await servidor.Atender(JsonSerializer.SerializeToElement(new
+        {
+            jsonrpc = "2.0", method = "notifications/initialized"
+        }), default);
+        Assert.Equal(JsonValueKind.Undefined, aviso.ValueKind);
+        Assert.Equal(-32600, await Codigo("initialize", info));
+        var lista = (await Pedir("tools/list", new {})).GetProperty("result").GetProperty("tools");
+        Assert.Equal(new[] { "listar_categorias", "consultar_resumo", "registrar_lancamento" },
+            lista.EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        foreach (var t in lista.EnumerateArray())
+        {
+            var schema = t.GetProperty("inputSchema");
+            Assert.Equal("object", schema.GetProperty("type").GetString());
+            Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+        }
+        Assert.Equal(-32601, await Codigo("tools/delete", new {}));
+        Assert.Equal(-32602, await Codigo("tools/call", new { name = "excluir" }));
+        Assert.Equal(-32602, await Codigo("tools/call", new { name = "registrar_lancamento", arguments = new { titular = Guid.NewGuid() } }));
+        Assert.Empty(await db.Lancamentos.ToListAsync());
+        var cliente = new McpLocal(db, new Inbox { Titular = Guid.NewGuid() });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cliente.Chamar<int>("excluir", new {}, default));
+        var totais = await cliente.Chamar<Domain.Financeiro.Totais>("consultar_resumo",
+            new { inicio = "2027-01-01", fim = "2027-01-31" }, default);
+        Assert.Equal(0, totais.Despesas);
+    }
+
+    [Fact]
+    public async Task McpMantemTitularEIdempotenciaEntreSessoes()
+    {
+        using var cliente = await Entrar();
+        var categoria = await Criado(await Post(cliente, "categorias", new { natureza = "Despesa", nome = "Cinema" }));
+        using var scope = fabrica.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var titular = Guid.Parse(sp.GetRequiredService<IConfiguration>()["Titular:Id"]!);
+        var db = sp.GetRequiredService<ApplicationDbContext>();
+        var dados = new { natureza = "Despesa", data = "2027-01-10", valorCentavos = 1200,
+            categoriaId = categoria.GetProperty("id").GetGuid() };
+        var outro = new McpLocal(db, new Inbox { Titular = Guid.NewGuid(), Id = "outra" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            outro.Chamar<Application.Financeiro.LancamentoDto>("registrar_lancamento", dados, default));
+        Assert.Empty(await db.Lancamentos.ToListAsync());
+        foreach (var id in new[] { "primeira", "confirmacao" })
+        {
+            var canal = new McpLocal(db, new Inbox { Titular = titular, Id = id, Original = "primeira" });
+            await canal.Chamar<Application.Financeiro.LancamentoDto>("registrar_lancamento", dados, default);
+            var resumo = await canal.Chamar<Domain.Financeiro.Totais>("consultar_resumo",
+                new { inicio = "2027-01-01", fim = "2027-01-31" }, default);
+            Assert.Equal(1200, resumo.Despesas);
+        }
+        Assert.Equal(titular, (await db.Lancamentos.SingleAsync()).TitularId);
     }
 
     public void Dispose()

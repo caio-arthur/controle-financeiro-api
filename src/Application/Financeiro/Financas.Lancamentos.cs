@@ -18,14 +18,15 @@ public sealed partial class Financas
         Validar(valor > 0, "Informe valor positivo em centavos.");
     }
 
-    public Task<LancamentoDto> CriarLancamento(NovoLancamento dados, string chave, CancellationToken ct) =>
-        Criar("lancamentos", chave, dados, async () =>
+    public Task<LancamentoDto> CriarLancamento(NovoLancamento dados, string chave, CancellationToken ct,
+        OrigemLancamento origem = OrigemLancamento.Web) =>
+        Criar(origem == OrigemLancamento.Web ? "lancamentos" : "whatsapp", chave, dados, async () =>
         {
             Validar(Enum.IsDefined(dados.Natureza) && dados.CategoriaId != Guid.Empty, "Informe natureza e categoria.");
             var categoria = await CategoriaPorId(dados.CategoriaId, ct);
             ValidarMovimento(categoria, dados.Natureza, dados.Data, dados.ValorCentavos);
             var item = new Lancamento(titular, dados.Natureza, categoria, dados.Data,
-                dados.ValorCentavos, OrigemLancamento.Web, dados.Contraparte, dados.Observacao);
+                dados.ValorCentavos, origem, dados.Contraparte, dados.Observacao);
             db.Lancamentos.Add(item);
             return LancamentoDto.De(item);
         }, ct);

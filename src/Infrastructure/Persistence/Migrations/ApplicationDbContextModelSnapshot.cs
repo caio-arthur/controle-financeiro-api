@@ -232,6 +232,57 @@ namespace Infrastructure.Persistence.Migrations
                     b.ToTable("penalidade_usuarios");
                 });
 
+            modelBuilder.Entity("Infrastructure.Persistence.Inbox", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Codigo")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("De")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Envio")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Estado")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("LancamentoId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Original")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Proposta")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Proxima")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Titular")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Estado", "Proxima");
+
+                    b.ToTable("Entradas");
+                });
+
             modelBuilder.Entity("Infrastructure.Persistence.Outbox.OutboxMensagens", b =>
                 {
                     b.Property<Guid>("Id")
@@ -262,6 +313,47 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("outbox_mensagens");
+                });
+
+            modelBuilder.Entity("Infrastructure.Persistence.RespostaWa", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Estado")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Limite")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Para")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Provedor")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Proxima")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Tentativas")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Titular")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Estado", "Proxima");
+
+                    b.ToTable("Respostas");
                 });
 
             modelBuilder.Entity("Domain.Entities.Categoria", b =>

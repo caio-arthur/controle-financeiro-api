@@ -14,6 +14,8 @@ namespace Infrastructure.Persistence
         {
         }
 
+        public DbSet<Inbox> Entradas => Set<Inbox>();
+        public DbSet<RespostaWa> Respostas => Set<RespostaWa>();
         public DbSet<Categoria> Categorias => Set<Categoria>();
         public DbSet<Application.Financeiro.Criacao> Criacoes => Set<Application.Financeiro.Criacao>();
         public DbSet<Lancamento> Lancamentos => Set<Lancamento>();

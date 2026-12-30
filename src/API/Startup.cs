@@ -22,12 +22,6 @@ namespace API
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddApplication();
-            services.AddSingleton(TimeProvider.System);
-            services.AddHttpClient("canal", c => c.Timeout = TimeSpan.FromSeconds(20))
-                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-            services.AddSingleton<CanalWorker>();
-            if (Configuration.GetValue<bool>("WhatsApp:Enabled"))
-                services.AddHostedService(sp => sp.GetRequiredService<CanalWorker>());
             services.AddInfrastructure(Configuration);
 
             services.Configure<OutboxOptions>(Configuration.GetSection(OutboxOptions.SectionName));

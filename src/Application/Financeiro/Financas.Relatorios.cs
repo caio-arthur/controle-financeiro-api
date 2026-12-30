@@ -110,6 +110,8 @@ public sealed partial class Financas
                 (l.Data >= anterior.Inicio && l.Data <= anterior.Fim)).ToListAsync(ct);
         var atual = ResumoFinanceiro.Calcular(titular, periodo, movimentos);
         var historico = anterior == null ? null : ResumoFinanceiro.Calcular(titular, anterior, movimentos);
+        var categoriasComMovimento = movimentos.Select(l => l.CategoriaId).ToHashSet();
+        categorias.RemoveAll(c => c.Arquivada && c.Meta == null && !categoriasComMovimento.Contains(c.Id));
         var planejado = metas ? Orcamento.Calcular(titular, categorias, periodo) : null;
         var referencia = historico == null ? planejado : new Orcamento(historico.Total.Renda, historico.Total.Despesas, false);
         var mesesBase = anterior?.Meses ?? periodo.Meses;

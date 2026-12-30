@@ -60,8 +60,8 @@ public sealed partial class Financas(IApplicationDbContext db, ICurrentUserServi
         return resposta;
     }
 
-    public Task<List<CategoriaDto>> ListarCategorias(CancellationToken ct) =>
-        Categorias.AsNoTracking().OrderBy(c => c.Nome).Select(c => CategoriaDto.De(c)).ToListAsync(ct);
+    public Task<List<CategoriaDto>> ListarCategorias(bool incluirArquivadas, CancellationToken ct) =>
+        Categorias.Where(c => incluirArquivadas || !c.Arquivada).AsNoTracking().OrderBy(c => c.Nome).Select(c => CategoriaDto.De(c)).ToListAsync(ct);
 
     public Task<CategoriaDto> CriarCategoria(NovaCategoria dados, string chave, CancellationToken ct) =>
         Criar("categorias", chave, dados, () =>
@@ -110,6 +110,7 @@ public sealed partial class Financas(IApplicationDbContext db, ICurrentUserServi
             : totais.Max(t => t.Ultima);
         var periodo = Periodo.Historico(referencia);
         var valores = totais.ToDictionary(t => t.Id, t => t.Total);
+        categorias.RemoveAll(c => c.Arquivada && c.Meta == null && !valores.ContainsKey(c.Id));
         var linhas = categorias.OrderBy(c => c.Nome).Select(c =>
         {
             var total = valores.GetValueOrDefault(c.Id);

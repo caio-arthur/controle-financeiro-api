@@ -1,4 +1,5 @@
 using API;
+using Microsoft.AspNetCore.DataProtection;
 using Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,7 @@ public sealed class FinanceiroHttpTests : IDisposable
     {
         fabrica = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.ConfigureServices(services => services.AddDataProtection().UseEphemeralDataProtectionProvider());
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = $"Data Source={arquivo};Pooling=False;Foreign Keys=True",
@@ -183,6 +185,13 @@ public sealed class FinanceiroHttpTests : IDisposable
         Assert.Equal(400, falha.GetProperty("erro").GetProperty("codigo").GetInt32());
         var arquivar = await cliente.PatchAsJsonAsync($"categorias/{id}", new { versao = 1, arquivada = true });
         Assert.True((await Dados(arquivar)).GetProperty("arquivada").GetBoolean());
+        Assert.Empty((await Dados(await cliente.GetAsync("categorias"))).EnumerateArray());
+        Assert.Single((await Dados(await cliente.GetAsync("categorias?incluirArquivadas=true"))).EnumerateArray());
+        foreach (var rota in new[] { "metas", "relatorios/resumo" })
+        {
+            var resumo = await Dados(await cliente.GetAsync(rota));
+            Assert.Empty(resumo.GetProperty("categorias").EnumerateArray());
+        }
         var compra = new { categoriaId = id, natureza = "Despesa", data = "2027-03-01", valorCentavos = 100 };
         Assert.Equal(HttpStatusCode.BadRequest, (await Post(cliente, "lancamentos", compra)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await cliente.GetAsync("lancamentos?inicio=2027-02-01&fim=2027-01-01")).StatusCode);

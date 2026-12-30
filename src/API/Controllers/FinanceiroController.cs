@@ -24,8 +24,8 @@ public sealed class FinanceiroController(Financas financas) : ApiControllerBase
         HandleResult(Resposta.Success(await financas.Painel(filtro, null, ct)));
 
     [HttpGet("~/api/v1/categorias")]
-    public async Task<ActionResult<Resposta<List<CategoriaDto>>>> Categorias(CancellationToken ct) =>
-        HandleResult(Resposta.Success(await financas.ListarCategorias(ct)));
+    public async Task<ActionResult<Resposta<List<CategoriaDto>>>> Categorias([FromQuery] bool incluirArquivadas, CancellationToken ct) =>
+        HandleResult(Resposta.Success(await financas.ListarCategorias(incluirArquivadas, ct)));
 
     [HttpPost("~/api/v1/categorias")]
     [ProducesResponseType<Resposta<CategoriaDto>>(StatusCodes.Status201Created)]
